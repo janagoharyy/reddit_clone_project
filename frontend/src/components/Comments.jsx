@@ -1,7 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getComments, createComment, editComment, deleteComment, removeCommunityComment } from '../api/endpoints';
+import {
+  getComments,
+  createComment,
+  editComment,
+  deleteComment,
+  removeCommunityComment
+} from '../api/endpoints';
 import { errMsg } from '../api/client';
 import { timeAgo, idOf, nameOf } from '../utils';
 import ConfirmModal from './ConfirmModal';
@@ -10,25 +16,40 @@ import ConfirmModal from './ConfirmModal';
 function buildTree(list) {
   const map = {};
   list.forEach((c) => (map[c._id] = { ...c, replies: [] }));
+
   const roots = [];
+
   list.forEach((c) => {
-    const parent = c.parentCommentId ? map[idOf(c.parentCommentId)] : null;
+    const parent = c.parentCommentId
+      ? map[idOf(c.parentCommentId)]
+      : null;
+
     if (parent) parent.replies.push(map[c._id]);
-    else roots.push(map[c._id]); //top-level (or parent is on another page)
+    else roots.push(map[c._id]);
   });
+
   return roots;
 }
 
-function CommentForm({ onSubmit, onCancel, placeholder, initial = '', submitLabel = 'Comment' }) {
+function CommentForm({
+  onSubmit,
+  onCancel,
+  placeholder,
+  initial = '',
+  submitLabel = 'Comment'
+}) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function handle(e) {
     e.preventDefault();
+
     if (!text.trim()) return;
+
     setBusy(true);
     setError('');
+
     try {
       await onSubmit(text.trim());
       setText('');
@@ -41,18 +62,48 @@ function CommentForm({ onSubmit, onCancel, placeholder, initial = '', submitLabe
 
   return (
     <form onSubmit={handle} className="comment-form">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} maxLength={1000} rows={3} />
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={placeholder}
+        maxLength={1000}
+        rows={3}
+      />
+
       {error && <div className="error">{error}</div>}
+
       <div className="row">
-        <button className="btn btn-small" disabled={busy || !text.trim()}>{busy ? '...' : submitLabel}</button>
-        {onCancel && <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>Cancel</button>}
+        <button
+          className="btn btn-small"
+          disabled={busy || !text.trim()}
+        >
+          {busy ? '...' : submitLabel}
+        </button>
+
+        {onCancel && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+        )}
       </div>
     </form>
   );
 }
 
-function CommentItem({ comment, postId, depth, reload, communityId, isModerator }) {
+function CommentItem({
+  comment,
+  postId,
+  depth,
+  reload,
+  communityId,
+  isModerator
+}) {
   const { user } = useAuth();
+
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState(false);
 
@@ -63,10 +114,12 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
-  //moderator removes other people's comments (authors use their own Delete)
+  //Moderator removes other people's comments
+  //Authors use their own Delete button
   const [confirmModRemove, setConfirmModRemove] = useState(false);
   const canModRemove = isModerator && !mine;
 
+  //Delete own comment
   async function handleDelete() {
     try {
       await deleteComment(postId, comment._id);
@@ -78,11 +131,12 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
     }
   }
 
+  //Moderator removes a comment
   async function handleModRemove() {
     try {
       await removeCommunityComment(communityId, comment._id);
       setConfirmModRemove(false);
-      reload(); //reload, because the backend also deletes the replies
+      reload();
     } catch (err) {
       setConfirmModRemove(false);
       setDeleteError(errMsg(err));
@@ -91,11 +145,28 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
 
   return (
     <div className="comment">
+
+      {/* Clickable author username */}
       <div className="meta">
-        <strong>u/{name}</strong> · {timeAgo(comment.createdAt)}
+        <strong>
+          {authorId ? (
+            <Link
+              to={`/users/${authorId}`}
+              className="author-link"
+            >
+              u/{name}
+            </Link>
+          ) : (
+            <span>u/{name}</span>
+          )}
+        </strong>
+
+        {" · "}{timeAgo(comment.createdAt)}
+
         {comment.isEdited && <span> · edited</span>}
       </div>
 
+      {/* Edit comment */}
       {editing ? (
         <CommentForm
           initial={comment.content}
@@ -111,16 +182,42 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
         <p className="comment-text">{comment.content}</p>
       )}
 
+      {/* Comment actions */}
       {!editing && (
         <div className="comment-actions">
-          {user && <button onClick={() => setReplying(!replying)}>Reply</button>}
-          {mine && <button onClick={() => setEditing(true)}>Edit</button>}
-          {mine && <button onClick={() => setConfirmDelete(true)}>Delete</button>}
-          {canModRemove && <button onClick={() => setConfirmModRemove(true)}>Remove (mod)</button>}
+
+          {user && (
+            <button onClick={() => setReplying(!replying)}>
+              Reply
+            </button>
+          )}
+
+          {mine && (
+            <button onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )}
+
+          {mine && (
+            <button onClick={() => setConfirmDelete(true)}>
+              Delete
+            </button>
+          )}
+
+          {canModRemove && (
+            <button onClick={() => setConfirmModRemove(true)}>
+              Remove (mod)
+            </button>
+          )}
+
         </div>
       )}
 
-      {deleteError && <div className="error">{deleteError}</div>}
+      {deleteError && (
+        <div className="error">{deleteError}</div>
+      )}
+
+      {/* Author delete confirmation */}
       {confirmDelete && (
         <ConfirmModal
           title="Delete this comment?"
@@ -129,6 +226,8 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
           onCancel={() => setConfirmDelete(false)}
         />
       )}
+
+      {/* Moderator removal confirmation */}
       {confirmModRemove && (
         <ConfirmModal
           title="Remove this comment?"
@@ -139,6 +238,7 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
         />
       )}
 
+      {/* Reply form */}
       {replying && (
         <CommentForm
           placeholder="Write a reply..."
@@ -152,8 +252,10 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
         />
       )}
 
+      {/* Nested replies */}
       {comment.replies.length > 0 && (
         <div className={`replies ${depth >= 5 ? 'flat' : ''}`}>
+
           {comment.replies.map((r) => (
             <CommentItem
               key={r._id}
@@ -165,14 +267,22 @@ function CommentItem({ comment, postId, depth, reload, communityId, isModerator 
               isModerator={isModerator}
             />
           ))}
+
         </div>
       )}
+
     </div>
   );
 }
 
-export default function Comments({ postId, onCountChange, communityId, isModerator }) {
+export default function Comments({
+  postId,
+  onCountChange,
+  communityId,
+  isModerator
+}) {
   const { user } = useAuth();
+
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -180,13 +290,19 @@ export default function Comments({ postId, onCountChange, communityId, isModerat
   const load = useCallback(async () => {
     try {
       const res = await getComments(postId);
+
       //API returns { comments, page, limit, total, totalPages }
-      const list = Array.isArray(res.data) ? res.data : res.data.comments;
+      const list = Array.isArray(res.data)
+        ? res.data
+        : res.data.comments;
+
       setComments(list);
       onCountChange?.(res.data.total ?? list.length);
       setError('');
+
     } catch (err) {
       setError(errMsg(err));
+
     } finally {
       setLoading(false);
     }
@@ -200,7 +316,10 @@ export default function Comments({ postId, onCountChange, communityId, isModerat
 
   return (
     <section className="comments">
+
       <h3>Comments</h3>
+
+      {/* Create new comment */}
       {user ? (
         <CommentForm
           placeholder="What are your thoughts?"
@@ -210,13 +329,24 @@ export default function Comments({ postId, onCountChange, communityId, isModerat
           }}
         />
       ) : (
-        <p className="muted"><Link to="/login">Log in</Link> to comment.</p>
+        <p className="muted">
+          <Link to="/login">Log in</Link> to comment.
+        </p>
       )}
 
-      {loading && <p className="muted">Loading comments...</p>}
-      {error && <div className="error">{error}</div>}
-      {!loading && !error && tree.length === 0 && <p className="muted">No comments yet.</p>}
+      {loading && (
+        <p className="muted">Loading comments...</p>
+      )}
 
+      {error && (
+        <div className="error">{error}</div>
+      )}
+
+      {!loading && !error && tree.length === 0 && (
+        <p className="muted">No comments yet.</p>
+      )}
+
+      {/* Display comments */}
       {tree.map((c) => (
         <CommentItem
           key={c._id}
@@ -228,6 +358,7 @@ export default function Comments({ postId, onCountChange, communityId, isModerat
           isModerator={isModerator}
         />
       ))}
+
     </section>
   );
 }

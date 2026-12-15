@@ -6,6 +6,8 @@ const { postLimiter, userLimiter } = require('../middleware/rateLimiters');
 const Post=require('../models/Post'); //import model
 const Comment=require('../models/Comments'); //import model
 const Vote=require('../models/Vote');
+const upload = require('../middleware/upload');
+const cloudinary = require('../config/cloudinary');
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 //requireAuth middleware ensures that only authenticated users can access the route by checking whether req.user.id exists, otherwise returning 401 Unauthorized.
@@ -15,29 +17,140 @@ const requireAuth = (req, res, next) => {
     }
     next();
 };
+//extra
+const uploadToCloudinary = (file) => {
+    return new Promise((resolve, reject) => {
 
-router.post('/',requireAuth,postLimiter, async(req,res)=>{
-    try{
-    const {title,content,communityId}= req.body;  //1] recieve request thru req.body
-    const authorId=req.user.id; //get it from authenticated user
+        const resourceType = file.mimetype.startsWith('video/')
+            ? 'video'
+            : 'image';
 
-    //Validate title
-    if (typeof title !== 'string' || !title.trim() || typeof content !== 'string' || !content.trim()) {
-        return res.status(400).json({ message: 'Title and content are required' });
-    }
-    if (!communityId || !isValidId(communityId)) {
-        return res.status(400).json({ message: 'Valid community ID is required' });
-    }
+        const stream = cloudinary.uploader.upload_stream(
+            {
+                folder: 'reddit_clone/posts',
+                resource_type: resourceType
+            },
+            (error, result) => {
 
-    const newPost= await Post.create({ //2]creates a new doc using post model and saves it in mongodb
-        title,content,authorId,communityId
+                if (error) {
+                    return reject(error);
+                }
+
+                resolve(result);
+            }
+        );
+
+        stream.end(file.buffer);
     });
-    res.status(201).json(newPost);
-    } catch(error){
-        console.error('Create post error:', error);
-        res.status(500).json({message:error.message});
+};
+
+router.post('/', requireAuth, postLimiter,
+
+    (req, res, next) => {
+        upload.single('media')(req, res, (error) => {
+
+            if (error) {
+                return res.status(400).json({
+                    message: error.code === 'LIMIT_FILE_SIZE'
+                        ? 'Media size must not exceed 10 MB'
+                        : error.message
+                });
+            }
+
+            next();
+        });
+    },
+
+    async (req, res) => {
+
+        let uploadedMedia = null;
+
+        try {
+
+            const { title, content, communityId } = req.body;
+            const authorId = req.user.id;
+
+            // Validate title
+            if (typeof title !== 'string' || !title.trim()) {
+                return res.status(400).json({
+                    message: 'Title is required'
+                });
+            }
+
+            // Validate content
+            if (
+                content !== undefined &&
+                typeof content !== 'string'
+            ) {
+                return res.status(400).json({
+                    message: 'Invalid content'
+                });
+            }
+
+            // Require text or media
+            if (!content?.trim() && !req.file) {
+                return res.status(400).json({
+                    message: 'Please provide content or media'
+                });
+            }
+
+            // Validate community
+            if (!communityId || !isValidId(communityId)) {
+                return res.status(400).json({
+                    message: 'Valid community ID is required'
+                });
+            }
+
+            const postData = {
+                title: title.trim(),
+                content: content?.trim() || '',
+                authorId,
+                communityId
+            };
+
+            // Upload media if provided
+            if (req.file) {
+
+                uploadedMedia = await uploadToCloudinary(req.file);
+
+                if (uploadedMedia.resource_type === 'video') {
+                    postData.video = uploadedMedia.secure_url;
+                } else {
+                    postData.image = uploadedMedia.secure_url;
+                }
+
+                postData.mediaPublicId = uploadedMedia.public_id;
+            }
+
+            // Save post in MongoDB
+            const newPost = await Post.create(postData);
+
+            return res.status(201).json(newPost);
+
+        } catch (error) {
+
+            // Remove uploaded media if MongoDB saving fails
+            if (uploadedMedia) {
+                try {
+                    await cloudinary.uploader.destroy(
+                        uploadedMedia.public_id,
+                        {
+                            resource_type: uploadedMedia.resource_type
+                        }
+                    );
+                } catch (cleanupError) {
+                    console.error('Media cleanup error:', cleanupError);
+                }
+            }
+
+            console.error('Create post error:', error);
+
+            return res.status(500).json({
+                message: 'Could not create post'
+            });
+        }
     }
-})
+);
 
 //Get posts on feed
 router.get('/', async (req, res) => {
@@ -59,6 +172,7 @@ router.get('/', async (req, res) => {
 
         // 3. Retrieve posts
         const posts = await Post.find()
+            .populate('authorId', 'username displayName avatar')
             .sort(sortOption)
             .skip(skip)
             .limit(limit);
@@ -103,7 +217,13 @@ router.patch('/:id',requireAuth,userLimiter,async(req,res)=>{  //frontend haybaa
         if (changes.title !== undefined || changes.content !== undefined) {
         update.$unset = { summary: "" }; //old summary no longer matches the edited post
            }
-        const updatedPost = await Post.findOneAndUpdate({_id:postId,authorId}, update, { new: true, runValidators: true });
+    //this is for seeing the post author and be able to see their profiles
+       const updatedPost = await Post.findOneAndUpdate(
+    { _id: postId, authorId },
+    update,
+    { new: true, runValidators: true }
+   ).populate('authorId', 'username displayName avatar');
+
         //updates post inside mongodb by finding it first by id
         //findOneAndUpdate() lets us search using multiple conditions.
 
@@ -116,26 +236,73 @@ router.patch('/:id',requireAuth,userLimiter,async(req,res)=>{  //frontend haybaa
         res.status(500).json({message:error.message});
     }
 });
-//Delete post endpoint
-router.delete('/:id',requireAuth,userLimiter,async(req,res)=>{
-    try{
-        const authorId=req.user.id; //get it from authenticated user
-        const postId=req.params.id;
 
+// Delete post endpoint
+router.delete('/:id', requireAuth, userLimiter, async (req, res) => {
+
+    try {
+        const authorId = req.user.id;
+        const postId = req.params.id;
+
+        // Validate post ID
         if (!isValidId(postId)) {
-            return res.status(400).json({ message: 'Invalid post ID' });
+            return res.status(400).json({
+                message: 'Invalid post ID'
+            });
         }
 
-        const deletedPost=await Post.findOneAndDelete({_id:postId,authorId:authorId});
-        if(!deletedPost){
-            return res.status(404).json({message:'Post not found or you are not the author'});
+        // Delete post only if the logged-in user is its author
+        const deletedPost = await Post.findOneAndDelete({
+            _id: postId,
+            authorId: authorId
+        });
+
+        if (!deletedPost) {
+            return res.status(404).json({
+                message: 'Post not found or you are not the author'
+            });
         }
+
+        // Delete associated comments
         await Comment.deleteMany({ postId: postId });
+
+        // Delete associated votes
         await Vote.deleteMany({ postId: postId });
-        res.status(200).json({message:'Post deleted successfully'});
-      }catch(error){
+
+        // Delete associated media from Cloudinary
+        if (deletedPost.mediaPublicId) {
+
+            try {
+                await cloudinary.uploader.destroy(
+                    deletedPost.mediaPublicId,
+                    {
+                        resource_type: deletedPost.video
+                            ? 'video'
+                            : 'image',
+
+                        invalidate: true
+                    }
+                );
+
+            } catch (mediaError) {
+                console.error(
+                    'Cloudinary deletion error:',
+                    mediaError
+                );
+            }
+        }
+
+        return res.status(200).json({
+            message: 'Post deleted successfully'
+        });
+
+    } catch (error) {
+
         console.error('Delete post error:', error);
-        res.status(500).json({message:error.message});
+
+        return res.status(500).json({
+            message: 'Could not delete post'
+        });
     }
 });
 
@@ -152,6 +319,7 @@ router.get('/community/:communityId',async(req,res)=>{ //ghayart f route el url 
          
         //Find post in community and sort by date, skip and limit for pagination
         const posts=await Post.find({communityId:communityId})
+            .populate('authorId', 'username displayName avatar')
             .sort({ createdAt: -1 })       
             .skip((page - 1) * limit)      
             .limit(limit); 
@@ -166,11 +334,13 @@ router.get('/community/:communityId',async(req,res)=>{ //ghayart f route el url 
 router.get('/:id',async(req,res)=>{
    try{
         const postId=req.params.id;
+
         if (!isValidId(postId)) { 
             return res.status(400).json({ message: 'Invalid post ID' });
         }
-
-        const getPost=await Post.findById(postId);
+       
+        const getPost = await Post.findById(postId)
+         .populate('authorId', 'username displayName avatar');
         if(!getPost){
             return res.status(404).json({message:'Post not found '});
         }

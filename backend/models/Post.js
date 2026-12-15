@@ -6,7 +6,7 @@ const postSchema=new mongoose.Schema({
     },
     content:{
         type:String,
-        required:true
+        default:""
         },
     authorId:{
         type:mongoose.Schema.Types.ObjectId,
@@ -20,6 +20,12 @@ const postSchema=new mongoose.Schema({
     },
     image:{
         type:String,
+    },
+    video: {
+    type: String
+    },
+    mediaPublicId: {
+    type: String
     },
     score:{
         type:Number,

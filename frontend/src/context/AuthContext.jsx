@@ -38,10 +38,10 @@ export function AuthProvider({ children }) {
     setUser(session);
   };
 
-  const login = async (email, password) => {
-    const res = await loginReq(email, password);
-    saveSession(res.data, email);
-  };
+ const login = async (identifier, password) => {
+    const res = await loginReq(identifier, password);
+    saveSession(res.data, identifier);
+};
 
   const register = async (username, email, password) => {
     const res = await registerReq(username, email, password);
@@ -55,9 +55,20 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('user');
     setUser(null);
   };
+  
+  const updateUser = (updatedUser) => {
+    const updatedSession = {
+        ...user,
+        id: updatedUser._id || updatedUser.id || user.id,
+        username: updatedUser.username || user.username
+    };
+
+    localStorage.setItem('user', JSON.stringify(updatedSession));
+    setUser(updatedSession);
+ };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user, login, register, logout, updateUser }}> {children}</AuthContext.Provider>
   );
 }
 
