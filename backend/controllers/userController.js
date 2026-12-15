@@ -58,11 +58,29 @@ const updateProfile = async (req, res)=>{
     });
    }
 
-   if(avatar !== undefined && typeof avatar !== "string"){
-    return res.status(400).json({
-        message: "Invalid avatar"
-    });
-   }
+   if (avatar !== undefined) {
+
+    if (typeof avatar !== "string") {
+        return res.status(400).json({
+            message: "Invalid avatar"
+        });
+    }
+
+    if (avatar.length > 70 * 1024) {
+        return res.status(400).json({
+            message: "Avatar image is too large"
+        });
+    }
+
+    const validImage =
+        /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+    if (avatar !== "" && !validImage.test(avatar)) {
+        return res.status(400).json({
+            message: "Invalid avatar image format"
+        });
+    }
+}
 
    if (displayName !== undefined){
      user.displayName= displayName;

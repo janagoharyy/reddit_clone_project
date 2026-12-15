@@ -2,7 +2,7 @@
 import client from './client';
 
 //---------- auth ----------
-export const loginReq = (email, password) => client.post('/auth/login', { email, password });
+export const loginReq = (identifier, password) =>client.post('/auth/login', { identifier, password });
 export const registerReq = (username, email, password) =>
   client.post('/auth/register', { username, email, password });
 
@@ -30,7 +30,7 @@ export const editComment = (postId, commentId, content) =>
 export const deleteComment = (postId, commentId) =>
   client.delete(`/posts/${postId}/comments/${commentId}`);
 
- // ---------- communities ----------
+//---------- communities (paths are a guess: check communityRoutes.js) ----------
 export const getCommunities = (q = '') =>client.get('/communities', { params: q ? { q } : {} });
 export const getCommunity = (nameOrId) =>client.get(`/communities/${encodeURIComponent(nameOrId)}`);
 export const getMyCommunities = () =>client.get('/communities/mine');
@@ -41,5 +41,12 @@ export const updateCommunity = (id, data) =>client.patch(`/communities/${id}`, d
 export const removeCommunityPost = (communityId, postId) =>client.delete(`/communities/${communityId}/posts/${postId}`);
 export const removeCommunityComment = (communityId, commentId) =>client.delete(`/communities/${communityId}/comments/${commentId}`);
 export const deleteCommunity = (id) => client.delete(`/communities/${id}`);
+
 //---------- AI ----------
 export const generateSummary = (postId) => client.post(`/ai/generate/${postId}`);
+
+//---------- users ----------
+export const getMyProfile = () =>client.get('/users/me');
+export const getUserProfile = (id) =>client.get(`/users/${id}`);
+export const updateProfile = (data) => client.put('/users/me', data);
+export const searchUsers = (q) =>client.get('/users/search', { params: { q } });
