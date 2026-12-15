@@ -1,0 +1,15 @@
+$kind: http-request
+name: http://localhost:5000/api/posts/6b098055e5dc519b422e6df5/vote
+description: ""
+url: http://localhost:5000/Post
+method: PUT
+body:
+  type: json
+  content: "{\r
+
+    \    \"name\":\"Test Post\",\r
+
+    \    \"content\":\"My New Post\"\r
+
+    }"
+order: 1000
