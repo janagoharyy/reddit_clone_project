@@ -1,4 +1,4 @@
-const rateLimit=require('express-rate-limit');
+const {rateLimit}=require('express-rate-limit');
 const { ipKeyGenerator } = require('express-rate-limit');
 
 //1)Function to create rate limiter
