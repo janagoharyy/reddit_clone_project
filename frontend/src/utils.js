@@ -20,3 +20,7 @@ export function timeAgo(date) {
 //authorId may be a plain id string or a populated object
 export const idOf = (v) => (v && typeof v === 'object' ? v._id || v.id : v);
 export const nameOf = (v) => (v && typeof v === 'object' ? v.username || v.name : null);
+
+export const COMMUNITY_NAME_RULE = /^(?=.{3,21}$)[A-Za-z0-9_]+( [A-Za-z0-9_]+)*$/;
+export const COMMUNITY_NAME_ERROR = 'Name must be 3-21 characters: letters, numbers, underscores and single spaces between words';
+export const cleanCommunityName = (name) => name.trim().replace(/\s+/g, ' ');

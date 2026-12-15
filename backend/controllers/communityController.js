@@ -114,7 +114,8 @@ exports.leaveCommunity = async (req, res) => {
 // PATCH /api/communities/:id  (moderator only)
 exports.updateCommunity = async (req, res) => {
   try {
-    const { description, image } = req.body;
+        const { name, description, image } = req.body;
+    if (name !== undefined) req.community.name = name;
 
     // Only these two fields can be edited (the name stays fixed)
     if (description !== undefined) req.community.description = description;
@@ -124,6 +125,9 @@ exports.updateCommunity = async (req, res) => {
     res.json(req.community);
   }
    catch (err) {
+        if (err.code === 11000) {
+      return res.status(409).json({ message: 'Community name already taken' });
+    }
     if (err.name === 'ValidationError') {
       return res.status(400).json({ message: err.message });
     }

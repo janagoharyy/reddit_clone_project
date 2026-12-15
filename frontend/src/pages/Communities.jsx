@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getCommunities, getMyCommunities, createCommunity } from '../api/endpoints';
 import { errMsg } from '../api/client';
-
-//same rule as the backend model: 3-21 letters, numbers or underscores
-const NAME_RULE = /^[A-Za-z0-9_]{3,21}$/;
+import { COMMUNITY_NAME_RULE, COMMUNITY_NAME_ERROR, cleanCommunityName } from '../utils';
 
 export default function Communities() {
   const navigate = useNavigate();
@@ -45,12 +43,13 @@ export default function Communities() {
   async function handleCreate(e) {
     e.preventDefault();
     setFormError('');
-    if (!NAME_RULE.test(name)) {
-      return setFormError('Name must be 3-21 characters: letters, numbers or underscores only');
+       const cleanName = cleanCommunityName(name);
+    if (!COMMUNITY_NAME_RULE.test(cleanName)) {
+      return setFormError(COMMUNITY_NAME_ERROR);
     }
     setBusy(true);
     try {
-      const res = await createCommunity({ name, description, image: image.trim() });
+      const res = await createCommunity({ name: cleanName, description, image: image.trim() });
       navigate(`/community/${res.data.name}`);
     } catch (err) {
       setFormError(errMsg(err)); //a 409 says "Community name already taken"
@@ -72,7 +71,7 @@ export default function Communities() {
           <h3>Create a community</h3>
           <label>Name</label>
           <input placeholder="e.g. cats_of_cairo" value={name} onChange={(e) => setName(e.target.value)} maxLength={21} required />
-          <span className="muted small">The name can't be changed later. You become the moderator.</span>
+          <span className="muted small">You become the moderator, and you can edit the name later.</span>
           <label>Description</label>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={500} />
           <label>Image URL (optional)</label>
