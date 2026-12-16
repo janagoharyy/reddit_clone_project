@@ -16,6 +16,40 @@ const requireAuth = (req, res, next) => {
     next();
 };
 //UPVOTE OR DOWNVOTE A POST  ,CHANGE VOTE
+/**
+ * @swagger
+ * /api/posts/{postId}/vote:
+ *   put:
+ *     summary: Upvote, downvote or switch my vote
+ *     tags: [Votes]
+ *     description: >
+ *       Each user has at most one vote per post. Sending the same vote again changes nothing.
+ *       Limited to 60 requests per minute per user.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostId'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [voteType]
+ *             properties:
+ *               voteType: { type: integer, enum: [1, -1], description: 1 = upvote and -1 = downvote, example: 1 }
+ *     responses:
+ *       200:
+ *         description: Vote saved
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Message'
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/PostNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.put('/:postId/vote', requireAuth, voteLimiter, async (req, res) => {
     try {
         const postId = req.params.postId;
@@ -69,6 +103,28 @@ router.put('/:postId/vote', requireAuth, voteLimiter, async (req, res) => {
 });
 
 //Delete Vote
+/**
+ * @swagger
+ * /api/posts/{postId}/vote:
+ *   delete:
+ *     summary: Remove my vote
+ *     tags: [Votes]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostId'
+ *     responses:
+ *       200:
+ *         description: Vote removed
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Message'
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/VoteNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.delete('/:postId/vote', requireAuth, async(req,res)=>{
     try{
         const postId=req.params.postId;

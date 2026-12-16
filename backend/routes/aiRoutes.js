@@ -16,6 +16,35 @@ const requireAuth = (req, res, next) => {
     next();
 };
 
+/**
+ * @swagger
+ * /api/ai/generate/{postId}:
+ *   post:
+ *     summary: Summarize a post with AI
+ *     tags: [AI]
+ *     description: >
+ *       The summary is saved on the post, so asking again returns the saved one.
+ *       Limited to 10 requests per hour per user.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostId'
+ *     responses:
+ *       200:
+ *         description: The summary
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 summary: { type: string, example: The author introduces themselves to the community. }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/PostNotFound' }
+ *       422: { $ref: '#/components/responses/CannotSummarize' }
+ *       502: { $ref: '#/components/responses/AiUnavailable' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.post('/generate/:postId', requireAuth, aiLimiter, async(req,res)=>{
     try{
         const postId=req.params.postId;

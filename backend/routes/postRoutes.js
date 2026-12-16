@@ -44,6 +44,40 @@ const uploadToCloudinary = (file) => {
     });
 };
 
+/**
+ * @swagger
+ * /api/posts:
+ *   post:
+ *     summary: Create a post
+ *     tags: [Posts]
+ *     description: >
+ *       A post needs a title and either text or one media file.
+ *       Limited to 5 posts per 10 minutes per user.
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [title, communityId]
+ *             properties:
+ *               title: { type: string, example: My first post }
+ *               content: { type: string, example: Hello everyone }
+ *               communityId: { type: string, example: 6b098055e5dc519b422e6df5 }
+ *               media: { type: string, format: binary, description: 'JPG, PNG, WEBP, MP4 or WEBM, up to 10 MB' }
+ *     responses:
+ *       201:
+ *         description: Post created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/NewPost'
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.post('/', requireAuth, postLimiter,
 
     (req, res, next) => {
@@ -153,6 +187,30 @@ router.post('/', requireAuth, postLimiter,
 );
 
 //Get posts on feed
+/**
+ * @swagger
+ * /api/posts:
+ *   get:
+ *     summary: Get the feed
+ *     tags: [Posts]
+ *     parameters:
+ *       - in: query
+ *         name: sort
+ *         description: new = latest first, top = highest score first
+ *         schema: { type: string, enum: [new, top], default: new }
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/PostLimit'
+ *     responses:
+ *       200:
+ *         description: One page of posts
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items: { $ref: '#/components/schemas/Post' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.get('/', async (req, res) => {
     try {
         // 1. Sorting
@@ -186,6 +244,41 @@ router.get('/', async (req, res) => {
 }); 
 
 //EDIT POST
+/**
+ * @swagger
+ * /api/posts/{id}:
+ *   patch:
+ *     summary: Edit my post
+ *     tags: [Posts]
+ *     description: >
+ *       Send only the fields to change. Changing the title or content deletes the saved AI summary.
+ *       Limited to 200 requests per 15 minutes per user.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostIdAsId'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               title: { type: string, example: Edited title }
+ *               content: { type: string, example: Edited text }
+ *               image: { type: string, description: Image URL }
+ *     responses:
+ *       200:
+ *         description: Post updated
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Post'
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/OwnPostNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.patch('/:id',requireAuth,userLimiter,async(req,res)=>{  //frontend haybaatlo el id ashan yedit fl post
     try{
         const postId=req.params.id; //id hwa el requested one , params contains variable ml url
@@ -238,6 +331,31 @@ router.patch('/:id',requireAuth,userLimiter,async(req,res)=>{  //frontend haybaa
 });
 
 // Delete post endpoint
+/**
+ * @swagger
+ * /api/posts/{id}:
+ *   delete:
+ *     summary: Delete my post
+ *     tags: [Posts]
+ *     description: >
+ *       Also deletes its comments, votes and media.
+ *       Limited to 200 requests per 15 minutes per user.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostIdAsId'
+ *     responses:
+ *       200:
+ *         description: Post deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Message'
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/OwnPostNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.delete('/:id', requireAuth, userLimiter, async (req, res) => {
 
     try {
@@ -307,6 +425,34 @@ router.delete('/:id', requireAuth, userLimiter, async (req, res) => {
 });
 
 //Viewing posts inside a community
+/**
+ * @swagger
+ * /api/posts/community/{communityId}:
+ *   get:
+ *     summary: Get the posts of a community
+ *     tags: [Posts]
+ *     description: >
+ *       Latest first.
+ *     parameters:
+ *       - in: path
+ *         name: communityId
+ *         required: true
+ *         description: Community ID
+ *         schema: { type: string, example: 6b098055e5dc519b422e6df5 }
+ *       - $ref: '#/components/parameters/Page'
+ *       - $ref: '#/components/parameters/PostLimit'
+ *     responses:
+ *       200:
+ *         description: One page of posts
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items: { $ref: '#/components/schemas/Post' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.get('/community/:communityId',async(req,res)=>{ //ghayart f route el url ashan tbaa gher elget eltania
     try{
         const communityId=req.params.communityId;
@@ -331,6 +477,26 @@ router.get('/community/:communityId',async(req,res)=>{ //ghayart f route el url 
 });
 
 //Open one POST
+/**
+ * @swagger
+ * /api/posts/{id}:
+ *   get:
+ *     summary: Get one post
+ *     tags: [Posts]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostIdAsId'
+ *     responses:
+ *       200:
+ *         description: The post
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Post'
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       404: { $ref: '#/components/responses/PostNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.get('/:id',async(req,res)=>{
    try{
         const postId=req.params.id;

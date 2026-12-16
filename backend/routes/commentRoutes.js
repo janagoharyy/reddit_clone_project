@@ -31,6 +31,44 @@ const validateContent = (content) => {
 
 
 //Create comment endpoint
+/**
+ * @swagger
+ * /api/posts/{postId}/comments:
+ *   post:
+ *     summary: Add a comment or a reply
+ *     tags: [Comments]
+ *     description: >
+ *       To reply to a comment, send its ID as parentCommentId. The parent must be on the same post.
+ *       Limited to 20 comments per 5 minutes per user.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostId'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [content]
+ *             properties:
+ *               content: { type: string, maxLength: 1000, example: Nice post! }
+ *               parentCommentId: { type: string, nullable: true, description: Only for replies, example: null }
+ *     responses:
+ *       201:
+ *         description: Comment created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string, example: Comment created successfully }
+ *                 comment: { $ref: '#/components/schemas/SavedComment' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/PostNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.post('/posts/:postId/comments', requireAuth, commentLimiter, async (req, res) => {
     try {
         const postId = req.params.postId;
@@ -92,6 +130,41 @@ router.post('/posts/:postId/comments', requireAuth, commentLimiter, async (req, 
 
 
 //Get comment endpoint
+/**
+ * @swagger
+ * /api/posts/{postId}/comments:
+ *   get:
+ *     summary: Get the comments of a post
+ *     tags: [Comments]
+ *     description: >
+ *       Oldest first, as a flat list. The frontend uses parentCommentId to build the threads.
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostId'
+ *       - $ref: '#/components/parameters/Page'
+ *       - in: query
+ *         name: limit
+ *         description: Comments per page
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+ *     responses:
+ *       200:
+ *         description: One page of comments
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 comments:
+ *                   type: array
+ *                   items: { $ref: '#/components/schemas/Comment' }
+ *                 page: { type: integer, example: 1 }
+ *                 limit: { type: integer, example: 20 }
+ *                 total: { type: integer, example: 45 }
+ *                 totalPages: { type: integer, example: 3 }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       404: { $ref: '#/components/responses/PostNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.get('/posts/:postId/comments', async (req, res) => {
     try {
         const postId = req.params.postId;
@@ -137,6 +210,43 @@ router.get('/posts/:postId/comments', async (req, res) => {
 
 
 //Edit comment endpoint
+/**
+ * @swagger
+ * /api/posts/{postId}/comments/{commentId}:
+ *   put:
+ *     summary: Edit my comment
+ *     tags: [Comments]
+ *     description: >
+ *       Limited to 200 requests per 15 minutes per user.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostId'
+ *       - $ref: '#/components/parameters/CommentId'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [content]
+ *             properties:
+ *               content: { type: string, maxLength: 1000, example: Nice post! }
+ *     responses:
+ *       200:
+ *         description: Comment updated
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string, example: Comment updated successfully }
+ *                 comment: { $ref: '#/components/schemas/SavedComment' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/OwnCommentNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.put('/posts/:postId/comments/:commentId', requireAuth,userLimiter, async (req, res) => {
     try {
         const { postId, commentId } = req.params;
@@ -178,6 +288,34 @@ router.put('/posts/:postId/comments/:commentId', requireAuth,userLimiter, async 
 
 
 //Delete comment endpoint
+/**
+ * @swagger
+ * /api/posts/{postId}/comments/{commentId}:
+ *   delete:
+ *     summary: Delete my comment and all its replies
+ *     tags: [Comments]
+ *     description: >
+ *       Limited to 200 requests per 15 minutes per user.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/PostId'
+ *       - $ref: '#/components/parameters/CommentId'
+ *     responses:
+ *       200:
+ *         description: Comment deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string, example: Comment and all its replies deleted successfully }
+ *                 deletedCount: { type: integer, example: 3 }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { $ref: '#/components/responses/OwnCommentNotFound' }
+ *       429: { $ref: '#/components/responses/TooManyRequests' }
+ *       500: { $ref: '#/components/responses/ServerError' }
+ */
 router.delete('/posts/:postId/comments/:commentId', requireAuth, userLimiter, async (req, res) => {
     try {
         const { postId, commentId } = req.params;

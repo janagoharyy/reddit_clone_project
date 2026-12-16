@@ -2,6 +2,8 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./swagger');
 const connectDB = require('./config/db');
 const postRoutes = require('./routes/postRoutes');
 const voteRoutes = require('./routes/voteRoutes');
@@ -23,7 +25,11 @@ app.set('trust proxy', 1);
 //thats why ineed to trust proxy and reads real ip address
 app.use('/api', globalLimiter);
 app.use('/api/auth', authLimiter);
-
+// API documentation page
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: 'Reddit Clone API',
+    swaggerOptions: { persistAuthorization: true }
+}));
 app.use('/api/posts', postRoutes);
 app.use('/api/posts', voteRoutes);
 app.use('/api/communities', communityRoutes);
