@@ -3,7 +3,7 @@ const sanitize = (text = "") =>
         .replace(/<\/?\s*(post|title|content)\b[^>]*>/gi, "")
         .trim();
 
-const buildSummaryPrompt = (title, content, maxWords = 40) => {
+const buildSummaryPrompt = (title, content, maxWords = 40, maxSentences = 1) => {
     return `
 You write TL;DR summaries of Reddit posts so readers can decide quickly whether to open them.
 
@@ -16,8 +16,7 @@ ${sanitize(content)}
 </content>
 </post>
 
-Write the TL;DR in ONE sentence, or TWO if the post really needs it. Hard limit: ${maxWords} words.
-
+Write the TL;DR in at most ${maxSentences} sentence${maxSentences > 1 ? 's' : ''}. Hard limit: ${maxWords} words in total.
 Shape the summary by post type:
 - Question or request for help: state the situation in a few words, then what is being asked.
 - Story or experience: state what happened and the outcome.

@@ -24,7 +24,8 @@ const requireAuth = (req, res, next) => {
  *     tags: [AI]
  *     description: >
  *       The summary is saved on the post, so asking again returns the saved one.
- *       Limited to 10 requests per hour per user.
+ *       The summary length scales with the post length (one sentence for most posts,
+ *       two for long ones). Limited to 10 requests per hour per user.
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - $ref: '#/components/parameters/PostId'
@@ -36,7 +37,7 @@ const requireAuth = (req, res, next) => {
  *             schema:
  *               type: object
  *               properties:
- *                 summary: { type: string, example: The author introduces themselves to the community. }
+ *                 summary: { type: string, example: Froze on a live rate-limiter task in a first backend interview; asks how to stay calm under pressure. }
  *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/PostNotFound' }
@@ -76,11 +77,13 @@ router.post('/generate/:postId', requireAuth, aiLimiter, async(req,res)=>{
         summary: post.summary
     });
 }
-       //it calculates the word limit from the post length and passes it to the prompt. Without this, the prompt always uses the default of 40 words.
+        //4)summary length scales with the post length:
+        //about 20% of the post, between 12 and 45 words; long posts (250+ words) may use 2 sentences
         const wordCount = post.content.trim().split(/\s+/).length;
-        const maxWords = Math.min(60, Math.max(12, Math.round(wordCount * 0.4)));
+        const maxWords = Math.min(45, Math.max(12, Math.round(wordCount * 0.2)));
+        const maxSentences = wordCount > 250 ? 2 : 1;
 
-        const prompt = buildSummaryPrompt(post.title, post.content, maxWords);
+        const prompt = buildSummaryPrompt(post.title, post.content, maxWords, maxSentences);
 
         //handles gemini error
         let response;
@@ -90,9 +93,10 @@ router.post('/generate/:postId', requireAuth, aiLimiter, async(req,res)=>{
                 model: 'gemini-3.5-flash-lite',
                 contents: prompt,
                 config: {
-               temperature: 0.2,
-                 maxOutputTokens: Math.ceil(maxWords * 3),
-    },
+                    temperature: 0.2,
+                    //hard safety net on the output length (never lower than 60 tokens)
+                    maxOutputTokens: Math.max(60, Math.ceil(maxWords * 4)),
+                },
             });
         } catch(error){
             console.error('Gemini API error:', error.message);
