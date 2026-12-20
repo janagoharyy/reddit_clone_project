@@ -17,6 +17,27 @@ const requireAuth = (req, res, next) => {
     }
     next();
 };
+
+//Adds myVote (1, -1 or 0) to each post for the logged-in user,
+//so the frontend can highlight the arrow after logging in again.
+//Accepts one post or an array of posts. Logged-out visitors get no myVote field.
+const withMyVote = async (posts, userId) => {
+    const list = Array.isArray(posts) ? posts : [posts];
+    const plain = list.map((p) => p.toObject());
+
+    if (userId && plain.length) {
+        const votes = await Vote.find({
+            userId,
+            postId: { $in: plain.map((p) => p._id) }
+        }).select('postId voteType');
+
+        const map = new Map(votes.map((v) => [String(v.postId), v.voteType]));
+        plain.forEach((p) => { p.myVote = map.get(String(p._id)) || 0; });
+    }
+
+    return Array.isArray(posts) ? plain : plain[0];
+};
+
 //extra
 const uploadToCloudinary = (file) => {
     return new Promise((resolve, reject) => {
@@ -193,6 +214,9 @@ router.post('/', requireAuth, postLimiter,
  *   get:
  *     summary: Get the feed
  *     tags: [Posts]
+ *     description: >
+ *       When a valid token is sent, each post also includes myVote
+ *       (1 = upvoted, -1 = downvoted, 0 = no vote) for the logged-in user.
  *     parameters:
  *       - in: query
  *         name: sort
@@ -235,7 +259,7 @@ router.get('/', async (req, res) => {
             .skip(skip)
             .limit(limit);
 
-        res.status(200).json(posts);
+        res.status(200).json(await withMyVote(posts, req.user?.id));
 
     } catch (error) {
         console.error('Get feed error:', error);
@@ -323,7 +347,7 @@ router.patch('/:id',requireAuth,userLimiter,async(req,res)=>{  //frontend haybaa
         if(!updatedPost){
             return res.status(404).json({message:'Post not found'});
         }
-        res.status(200).json(updatedPost);
+        res.status(200).json(await withMyVote(updatedPost, req.user.id));
     }catch(error){
         console.error('Edit post error:', error);
         res.status(500).json({message:error.message});
@@ -432,7 +456,8 @@ router.delete('/:id', requireAuth, userLimiter, async (req, res) => {
  *     summary: Get the posts of a community
  *     tags: [Posts]
  *     description: >
- *       Latest first.
+ *       Latest first. When a valid token is sent, each post also includes myVote
+ *       (1 = upvoted, -1 = downvoted, 0 = no vote) for the logged-in user.
  *     parameters:
  *       - in: path
  *         name: communityId
@@ -469,7 +494,7 @@ router.get('/community/:communityId',async(req,res)=>{ //ghayart f route el url 
             .sort({ createdAt: -1 })       
             .skip((page - 1) * limit)      
             .limit(limit); 
-        res.status(200).json(posts);
+        res.status(200).json(await withMyVote(posts, req.user?.id));
     }catch(error){
         console.error('Get community posts error:', error);
         res.status(500).json({message:error.message});
@@ -483,6 +508,9 @@ router.get('/community/:communityId',async(req,res)=>{ //ghayart f route el url 
  *   get:
  *     summary: Get one post
  *     tags: [Posts]
+ *     description: >
+ *       When a valid token is sent, the post also includes myVote
+ *       (1 = upvoted, -1 = downvoted, 0 = no vote) for the logged-in user.
  *     parameters:
  *       - $ref: '#/components/parameters/PostIdAsId'
  *     responses:
@@ -510,7 +538,7 @@ router.get('/:id',async(req,res)=>{
         if(!getPost){
             return res.status(404).json({message:'Post not found '});
         }
-        res.status(200).json(getPost);
+        res.status(200).json(await withMyVote(getPost, req.user?.id));
    } catch(error){
      console.error('Get post error:', error);
     res.status(500).json({message:error.message});
