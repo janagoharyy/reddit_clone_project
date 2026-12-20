@@ -1,21 +1,21 @@
-const express=require('express');
-const mongoose=require('mongoose');
-const router=express.Router();
+const express = require('express');
+const mongoose = require('mongoose');
+const router = express.Router();
 
-const Post=require('../models/Post');
-const Vote=require('../models/Vote');
+const Post = require('../models/Post');
+const Vote = require('../models/Vote');
 const { voteLimiter } = require('../middleware/rateLimiters');
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
-// (added) makes sure the user is logged in
+// makes sure the user is logged in
 const requireAuth = (req, res, next) => {
     if (!req.user || !req.user.id) {
         return res.status(401).json({ message: 'Unauthorized' });
     }
     next();
 };
-//UPVOTE OR DOWNVOTE A POST  ,CHANGE VOTE
+
 /**
  * @swagger
  * /api/posts/{postId}/vote:
@@ -23,8 +23,10 @@ const requireAuth = (req, res, next) => {
  *     summary: Upvote, downvote or switch my vote
  *     tags: [Votes]
  *     description: >
- *       Each user has at most one vote per post. Sending the same vote again changes nothing.
- *       Limited to 60 requests per minute per user.
+ *       Each user has at most one vote per post (enforced by a unique index on userId+postId).
+ *       The vote is written with one atomic findOneAndUpdate that returns the previous vote,
+ *       so the score change is computed from exactly one winner even under concurrent requests.
+ *       Sending the same vote again changes nothing. Limited to 60 requests per minute per user.
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - $ref: '#/components/parameters/PostId'
@@ -39,11 +41,15 @@ const requireAuth = (req, res, next) => {
  *               voteType: { type: integer, enum: [1, -1], description: 1 = upvote and -1 = downvote, example: 1 }
  *     responses:
  *       200:
- *         description: Vote saved
+ *         description: Vote saved. Returns the updated post score and my current vote.
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Message'
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 score: { type: integer }
+ *                 myVote: { type: integer, enum: [1, -1] }
  *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/PostNotFound' }
@@ -52,112 +58,124 @@ const requireAuth = (req, res, next) => {
  */
 router.put('/:postId/vote', requireAuth, voteLimiter, async (req, res) => {
     try {
-        const postId = req.params.postId;
-         const userId=req.user.id;
-        const {voteType}= req.body;
-        let scoreChange = 0;
-        
-        if (!isValidId(postId)) { 
+        const { postId } = req.params;
+        const userId = req.user.id;
+        const { voteType } = req.body;
+
+        if (!isValidId(postId)) {
             return res.status(400).json({ message: 'Invalid post ID' });
         }
 
-        //Validate voteType
-        if(voteType !==1 && voteType !== -1){
-            return res.status(400).json({message: 'Invalid VoteType , must be 1 or -1'});
+        if (voteType !== 1 && voteType !== -1) {
+            return res.status(400).json({ message: 'Invalid VoteType, must be 1 or -1' });
         }
-        
-        //Check if post exists
-        const post = await Post.findById(postId);
+
+        if (!(await Post.exists({ _id: postId }))) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+        // Atomic: creates or updates the vote and returns the OLD document
+        // (null when this is the user's first vote on the post).
+        const upsertVote = () =>
+            Vote.findOneAndUpdate(
+                { userId, postId },
+                { $set: { voteType } },
+                { upsert: true, new: false }
+            );
+
+        let oldVote;
+        try {
+            oldVote = await upsertVote();
+        } catch (err) {
+            // Two first-time votes raced: the unique index rejected one insert.
+            // Retry once; the document now exists so it becomes a normal update.
+            if (err.code !== 11000) throw err;
+            oldVote = await upsertVote();
+        }
+
+        const scoreChange = voteType - (oldVote ? oldVote.voteType : 0);
+
+        const post = scoreChange !== 0
+            ? await Post.findByIdAndUpdate(postId, { $inc: { score: scoreChange } }, { new: true })
+            : await Post.findById(postId);
+
         if (!post) {
             return res.status(404).json({ message: 'Post not found' });
         }
 
-        const existingVote= await Vote.findOne({userId,postId});
-        if(existingVote){
-            //change only if voteType is different
-            if(existingVote.voteType!==voteType){
-                scoreChange=voteType-existingVote.voteType;
-                existingVote.voteType=voteType;  //changes old vote to new one
-                await existingVote.save();
-            }
-         } else{
-            await Vote.create({
-                userId,postId,voteType
-            });
-            scoreChange=voteType;
-            //update post score
-        }
+        return res.status(200).json({
+            message: 'Vote submitted successfully',
+            score: post.score,
+            myVote: voteType
+        });
 
-        if(scoreChange!==0){
-            await Post.findByIdAndUpdate(postId , { $inc: { score:scoreChange}});
-                }
-
-
-        return res.status(200).json({message: 'Vote submitted successfully'});
-          
-
-            }catch (error) {
-             console.error('Vote error:', error);
-             return res.status(500).json({ message: error.message });
+    } catch (error) {
+        console.error('Vote error:', error);
+        return res.status(500).json({ message: 'Server error' });
     }
 });
 
-//Delete Vote
 /**
  * @swagger
  * /api/posts/{postId}/vote:
  *   delete:
  *     summary: Remove my vote
  *     tags: [Votes]
+ *     description: >
+ *       Uses an atomic findOneAndDelete, so only one of several concurrent requests
+ *       removes the vote and adjusts the score.
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - $ref: '#/components/parameters/PostId'
  *     responses:
  *       200:
- *         description: Vote removed
+ *         description: Vote removed. Returns the updated post score.
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/Message'
+ *               type: object
+ *               properties:
+ *                 message: { type: string }
+ *                 score: { type: integer }
+ *                 myVote: { type: integer, example: 0 }
  *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       404: { $ref: '#/components/responses/VoteNotFound' }
  *       429: { $ref: '#/components/responses/TooManyRequests' }
  *       500: { $ref: '#/components/responses/ServerError' }
  */
-router.delete('/:postId/vote', requireAuth, async(req,res)=>{
-    try{
-        const postId=req.params.postId;
-        const userId=req.user.id;
-        
-        if (!isValidId(postId)) { 
+router.delete('/:postId/vote', requireAuth, voteLimiter, async (req, res) => {
+    try {
+        const { postId } = req.params;
+        const userId = req.user.id;
+
+        if (!isValidId(postId)) {
             return res.status(400).json({ message: 'Invalid post ID' });
         }
 
-        //1]find post using id
-        const post=await Post.findById(postId);
-        if(!post){
-            return res.status(404).json({message:'Post not found'});
-        }
-        //2]find user's vote
-        const exisitngVote=await Vote.findOne({userId,postId});
-        if(!exisitngVote){
-            return res.status(404).json({message:'Vote not found'});
+        // Atomic: only ONE request receives the deleted document.
+        const oldVote = await Vote.findOneAndDelete({ userId, postId });
+
+        if (!oldVote) {
+            return res.status(404).json({ message: 'Vote not found' });
         }
 
-        //3]delete the vote
-        const scoreChange=-exisitngVote.voteType; //undo vote
-        await exisitngVote.deleteOne(); 
-        await Post.findByIdAndUpdate(postId,{$inc:{score:scoreChange}});
-        //$inc can increment or decrement aala hsab elvalue + wla -
+        const post = await Post.findByIdAndUpdate(
+            postId,
+            { $inc: { score: -oldVote.voteType } },
+            { new: true }
+        );
 
-        return res.status(200).json({message:'Vote deleted successfully'});
+        return res.status(200).json({
+            message: 'Vote deleted successfully',
+            score: post ? post.score : 0,
+            myVote: 0
+        });
 
-    }catch(error){
+    } catch (error) {
         console.error('Delete vote error:', error);
-       return res.status(500).json({message:error.message});
+        return res.status(500).json({ message: 'Server error' });
     }
-
-})
+});
 
 module.exports = router;
