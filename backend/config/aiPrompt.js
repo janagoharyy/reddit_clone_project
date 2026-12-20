@@ -37,8 +37,8 @@ Rules:
 - Write in the same language as the post.
 
 Examples of the style (the posts are not shown, only the good summaries):
-- "Constantly busy but never productive because of notifications and task switching; asks how others focus on fewer, meaningful tasks."
-- "Built an AI post-summarization feature for a Reddit-style full-stack app, with more features planned."
+- "Landlord refuses to return a $1,200 deposit after move-out; asks about small-claims options."
+- "Finished a first marathon in 4:12 after a stress-fracture setback; thanks the community for training tips."
 
 Output:
 - Return only the summary as plain text, with no label, quotation marks, Markdown or introduction.
