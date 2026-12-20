@@ -76,8 +76,11 @@ router.post('/generate/:postId', requireAuth, aiLimiter, async(req,res)=>{
         summary: post.summary
     });
 }
+       //it calculates the word limit from the post length and passes it to the prompt. Without this, the prompt always uses the default of 40 words.
+        const wordCount = post.content.trim().split(/\s+/).length;
+        const maxWords = Math.min(60, Math.max(12, Math.round(wordCount * 0.4)));
 
-        const prompt = buildSummaryPrompt(post.title,post.content); //calls function from prompt
+        const prompt = buildSummaryPrompt(post.title, post.content, maxWords);
 
         //handles gemini error
         let response;
@@ -86,6 +89,10 @@ router.post('/generate/:postId', requireAuth, aiLimiter, async(req,res)=>{
             response = await ai.models.generateContent({
                 model: 'gemini-3.5-flash-lite',
                 contents: prompt,
+                config: {
+               temperature: 0.2,
+                 maxOutputTokens: Math.ceil(maxWords * 3),
+    },
             });
         } catch(error){
             console.error('Gemini API error:', error.message);
