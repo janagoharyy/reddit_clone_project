@@ -7,6 +7,20 @@ const ai=require('../config/gemini');
 const buildSummaryPrompt = require('../config/aiPrompt');
 const { aiLimiter } = require('../middleware/rateLimiters');
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// retries temporary Gemini errors (503 overloaded, 429 rate limit)
+async function generateWithRetry(params, retries = 2) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await ai.models.generateContent(params);
+        } catch (err) {
+            const retryable = err.status === 503 || err.status === 429;
+            if (!retryable || attempt >= retries) throw err;
+            await sleep(1000 * 2 ** attempt); // waits 1s, then 2s
+        }
+    }
+}
 
 //make sure user is logged in
 const requireAuth = (req, res, next) => {
@@ -89,7 +103,7 @@ router.post('/generate/:postId', requireAuth, aiLimiter, async(req,res)=>{
         let response;
 
         try{
-            response = await ai.models.generateContent({
+            response = await generateWithRetry({
                 model: 'gemini-3.5-flash-lite',
                 contents: prompt,
                 config: {
@@ -98,13 +112,13 @@ router.post('/generate/:postId', requireAuth, aiLimiter, async(req,res)=>{
                     maxOutputTokens: Math.max(60, Math.ceil(maxWords * 4)),
                 },
             });
-        } catch(error){
-            console.error('Gemini API error:', error.message);
+            } catch(error){
+              console.error('Gemini API error:', error.status, error.message);
 
-            return res.status(502).json({
-                message: 'AI service is currently unavailable'
+               return res.status(502).json({
+                message: 'AI is busy right now, please try again in a moment.'
             });
-        }
+               }
 
         const summary = response.text?.trim(); //extracts generated text from response
 

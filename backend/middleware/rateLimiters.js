@@ -16,5 +16,4 @@ exports.userLimiter=make(15*60*1000,200,'Too many requests from this user, pleas
 exports.postLimiter = make(10 * 60 * 1000, 5, 'You are posting too fast, slow down.', { keyGenerator: byUser });
 exports.commentLimiter = make(5 * 60 * 1000, 20, 'You are commenting too fast, slow down.', { keyGenerator: byUser });
 exports.voteLimiter = make(60 * 1000, 60, 'You are voting too fast, slow down.', { keyGenerator: byUser });
-exports.aiLimiter = make(60 * 60 * 1000, 10, 'AI summary limit reached, try again later.', { keyGenerator: byUser });
-//exports makes limiters available for other files
+exports.aiLimiter = make(60 * 60 * 1000, 10, 'AI summary limit reached, try again later.', { keyGenerator: byUser, skipFailedRequests: true });//exports makes limiters available for other files
