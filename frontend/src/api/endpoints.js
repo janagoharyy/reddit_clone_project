@@ -13,8 +13,8 @@ export const getPost = (id) => client.get(`/posts/${id}`);
 export const createPost = (data) => client.post('/posts', data);
 export const editPost = (id, data) => client.patch(`/posts/${id}`, data);
 export const deletePost = (id) => client.delete(`/posts/${id}`);
-export const getCommunityPosts = (communityId, page, limit = 10) =>
-  client.get(`/posts/community/${communityId}`, { params: { page, limit } });
+export const getCommunityPosts = (communityId, page, limit = 10, sort = 'new') =>
+  client.get(`/posts/community/${communityId}`, { params: { sort, page, limit } });
 
 //---------- votes ----------
 export const votePost = (postId, voteType) => client.put(`/posts/${postId}/vote`, { voteType });

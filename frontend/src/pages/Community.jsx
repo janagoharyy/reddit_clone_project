@@ -21,6 +21,7 @@ export default function Community() {
   const [community, setCommunity] = useState(null);
   const [pageError, setPageError] = useState('');
   const [posts, setPosts] = useState([]);
+  const [sort, setSort] = useState('new');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [postsError, setPostsError] = useState('');
@@ -53,14 +54,20 @@ export default function Community() {
   useEffect(() => {
     if (!communityId) return;
     setLoading(true);
-    getCommunityPosts(communityId, page, LIMIT)
+    getCommunityPosts(communityId, page, LIMIT, sort)
       .then((res) => {
         setPosts(res.data);
         setPostsError('');
       })
       .catch((err) => setPostsError(errMsg(err)))
       .finally(() => setLoading(false));
-  }, [communityId, page]);
+  }, [communityId, page, sort]);
+
+  //switching the sort goes back to page 1
+  function changeSort(value) {
+    setSort(value);
+    setPage(1);
+  }
 
   async function toggleJoin() {
     setJoinBusy(true);
@@ -139,6 +146,11 @@ export default function Community() {
             <button className="btn btn-danger btn-small" onClick={() => setConfirmDelete(true)}>Delete community</button>
           )}
         </div>
+      </div>
+
+      <div className="toolbar">
+        <button className={`tab ${sort === 'new' ? 'active' : ''}`} onClick={() => changeSort('new')}>New</button>
+        <button className={`tab ${sort === 'top' ? 'active' : ''}`} onClick={() => changeSort('top')}>Top</button>
       </div>
 
       {actionError && <div className="error">{actionError}</div>}
