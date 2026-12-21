@@ -491,7 +491,7 @@ router.get('/community/:communityId',async(req,res)=>{ //ghayart f route el url 
         //Find post in community and sort by date, skip and limit for pagination
         const posts=await Post.find({communityId:communityId})
             .populate('authorId', 'username displayName avatar')
-            .sort({ createdAt: -1 })       
+            .sort(req.query.sort === 'top' ? { score: -1, createdAt: -1 } : { createdAt: -1 })     
             .skip((page - 1) * limit)      
             .limit(limit); 
         res.status(200).json(await withMyVote(posts, req.user?.id));
